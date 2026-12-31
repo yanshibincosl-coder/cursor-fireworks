@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>星火随行</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080916; }
+  body { background: radial-gradient(ellipse at 50% 110%, #181339 0%, #0b0b1d 46%, #070812 100%); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .glow { position: fixed; width: min(70vw, 800px); height: min(70vw, 800px); left: 50%; top: 52%; transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(96,68,180,.08), transparent 68%); }
+  .intro { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; animation: fade 5.5s ease forwards; }
+  .intro h1 { margin: 0; color: rgba(255,255,255,.92); font-size: clamp(2.2rem, 7vw, 5.5rem); font-weight: 300; letter-spacing: .22em; text-indent: .22em; text-shadow: 0 0 40px rgba(165,119,255,.38); }
+  .intro p { margin: 1rem 0 0; color: rgba(220,218,255,.62); letter-spacing: .16em; font-size: clamp(.75rem, 1.5vw, .95rem); }
+  .hint { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); color: rgba(225,224,255,.42); font-size: 12px; letter-spacing: .12em; white-space: nowrap; pointer-events: none; }
+  @keyframes fade { 0%, 55% { opacity: 1 } 100% { opacity: 0 } }
+  @media (prefers-reduced-motion: reduce) { .intro { animation-duration: 2s; } }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<canvas id="sky" aria-label="跟随鼠标移动的烟花动画"></canvas>
+<div class="intro"><div><h1>星火随行</h1><p>移动鼠标 · 点亮夜空</p></div></div>
+<div class="hint">移动鼠标，留下星火轨迹　·　点击绽放</div>
+<script>
+(() => {
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d', { alpha: true });
+  let w = 0, h = 0, dpr = 1, lastX = -999, lastY = -999, frame = 0;
+  const particles = [];
+  const colors = [[255,91,143],[255,181,82],[107,218,255],[181,126,255],[255,238,155],[103,255,197]];
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight;
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+    canvas.style.width = w+'px'; canvas.style.height = h+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  function burst(x,y,power=1) {
+    const [r,g,b] = colors[(Math.random()*colors.length)|0];
+    const count = Math.round((22 + Math.random()*20)*power);
+    for (let i=0;i<count;i++) {
+      const a = Math.random()*Math.PI*2;
+      const speed = (Math.random()*2.8+0.7)*power;
+      particles.push({x,y,px:x,py:y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:35+Math.random()*28,max:63,size:Math.random()*2+0.8,r,g,b,drag:.982+Math.random()*.01,gravity:.025+Math.random()*.035});
+    }
+    // a few bright sparks at the center
+    particles.push({x,y,px:x,py:y,vx:0,vy:0,life:10,max:10,size:7,r:255,g:240,b:210,drag:1,gravity:0});
+  }
+  function move(e) {
+    const x=e.clientX, y=e.clientY;
+    if (lastX > -100) {
+      const dx=x-lastX, dy=y-lastY, dist=Math.hypot(dx,dy);
+      const steps=Math.min(5,Math.max(1,Math.floor(dist/32)));
+      for(let i=0;i<steps;i++) {
+        const t=(i+1)/steps;
+        const px=lastX+dx*t, py=lastY+dy*t;
+        if(Math.random()<.82) burst(px,py,.55+Math.random()*.28);
+      }
+    }
+    lastX=x; lastY=y;
+  }
+  function draw() {
+    frame++;
+    ctx.clearRect(0,0,w,h);
+    // faint glints scattered through the night sky
+    if(frame%4===0) {
+      const sx=(Math.sin(frame*.013)*.5+.5)*w, sy=(Math.cos(frame*.009)*.5+.5)*h;
+      ctx.fillStyle='rgba(185,184,255,.28)'; ctx.fillRect(sx,sy,1,1);
+    }
+    for(let i=particles.length-1;i>=0;i--) {
+      const p=particles[i]; p.px=p.x; p.py=p.y;
+      p.x+=p.vx; p.y+=p.vy; p.vx*=p.drag; p.vy=p.vy*p.drag+p.gravity; p.life--;
+      if(p.life<=0){particles.splice(i,1);continue;}
+      const alpha=Math.min(1,p.life/12)*(p.life/p.max);
+      ctx.strokeStyle=`rgba(${p.r},${p.g},${p.b},${alpha*.8})`;
+      ctx.lineWidth=p.size*.7; ctx.beginPath(); ctx.moveTo(p.px,p.py); ctx.lineTo(p.x,p.y); ctx.stroke();
+      ctx.fillStyle=`rgba(${p.r},${p.g},${p.b},${alpha})`;
+      ctx.shadowBlur=10; ctx.shadowColor=`rgba(${p.r},${p.g},${p.b},${alpha})`;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.size*alpha,0,Math.PI*2); ctx.fill();
+    }
+    ctx.shadowBlur=0;
+    requestAnimationFrame(draw);
+  }
+  addEventListener('resize',resize,{passive:true});
+  addEventListener('pointermove',move,{passive:true});
+  addEventListener('pointerdown',e=>burst(e.clientX,e.clientY,1.7),{passive:true});
+  resize(); draw();
+})();
+</script>
+</body>
+</html>
